@@ -33,6 +33,46 @@ const GHIDRA_FOLDER = `ghidra_${GHIDRA_VERSION}_PUBLIC`;
 const PORT = 8080;
 const SERVER_URL = `http://127.0.0.1:${PORT}/`;
 
+/**
+ * Used when the bridge ships no readable PEP 723 header. `mcp` must stay below
+ * 2.0, which moved `mcp.server.fastmcp`; an unconstrained install silently
+ * resolves to a major the bridge cannot import.
+ */
+const FALLBACK_BRIDGE_PACKAGES = ["mcp>=1.2.0,<2", "requests>=2,<3"];
+/** Modules `bridge_mcp_ghidra.py` imports at startup. */
+const BRIDGE_IMPORTS = ["mcp.server.fastmcp", "requests"];
+/** A plain PEP 508 requirement — never an index URL, flag or path. */
+const SAFE_REQUIREMENT =
+  /^[A-Za-z0-9][A-Za-z0-9._-]*(?:\[[A-Za-z0-9._,-]+\])?[A-Za-z0-9.,<>=!~ *-]*$/;
+
+/**
+ * Read the inline PEP 723 metadata the upstream bridge ships, so the managed
+ * environment tracks the constraints that exact script was written against
+ * instead of a hardcoded list that drifts as upstream releases move.
+ */
+export async function bridgeDependencies(bridgePath: string): Promise<string[]> {
+  const source = await readText(bridgePath).catch(() => "");
+  const block = source.match(
+    /^#[ \t]*\/\/\/[ \t]*script[ \t]*$([\s\S]*?)^#[ \t]*\/\/\/[ \t]*$/m,
+  );
+  const metadata = (block?.[1] ?? "")
+    .split(/\r?\n/)
+    .map((line) => line.replace(/^#[ \t]?/, ""))
+    .join("\n");
+  const list = metadata.match(/dependencies[ \t]*=[ \t]*\[([\s\S]*?)\]/)?.[1];
+  if (!list) return [...FALLBACK_BRIDGE_PACKAGES];
+
+  const declared = [...list.matchAll(/["']([^"']+)["']/g)]
+    .map((match) => match[1]?.trim() ?? "")
+    .filter(Boolean);
+  // The list is passed straight to `uv pip install`, so anything that is not a
+  // plain requirement falls back rather than reaching the package manager.
+  if (!declared.length || !declared.every((dep) => SAFE_REQUIREMENT.test(dep))) {
+    return [...FALLBACK_BRIDGE_PACKAGES];
+  }
+  return declared;
+}
+
 async function ghidraVersionAt(root: string): Promise<string | undefined> {
   const propFile = path.join(root, "Ghidra", "application.properties");
   if (!(await exists(propFile))) return undefined;
@@ -266,6 +306,7 @@ export const ghidraRecipe: Recipe = {
       );
     }
 
+    const bridgePackages = await bridgeDependencies(bridgePath);
     const venvPython = await ctx.logger.task(
       "Prepare isolated Ghidra MCP environment",
       () =>
@@ -273,7 +314,8 @@ export const ghidraRecipe: Recipe = {
           uvPath,
           pythonPath,
           venvDir,
-          packages: ["mcp", "requests"],
+          packages: bridgePackages,
+          imports: BRIDGE_IMPORTS,
           env: serverEnv,
         }),
     );

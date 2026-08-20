@@ -104,8 +104,17 @@ GitHub snapshots.
 
 Archives are downloaded atomically, checked against upstream SHA-256 metadata
 when available, and extracted in the managed staging directory with path
-traversal checks. ZIP and `tar.gz` extraction is bundled with the CLI; completed
+traversal checks. ZIP symlink entries are refused outright, because a symlink's
+target is its content and a later entry could otherwise be written straight
+through it. ZIP and `tar.gz` extraction is bundled with the CLI; completed
 runtimes are verified, marked and atomically promoted to their stable paths.
+
+Python MCP bridges are installed against the requirements their upstream script
+declares in its PEP 723 inline metadata, rather than unconstrained package
+names, so a new upstream major cannot silently replace a module the bridge
+imports. A managed environment is only marked complete once the modules the
+emitted server imports actually import inside it; an environment that fails that
+check is rebuilt on the next run.
 
 Pass `--no-auto-deps` to switch to detect-and-guide mode. Without an override,
 the shared root is `%TEMP%\ReverseMCPTools` on Windows and
@@ -163,6 +172,15 @@ npm run build       # compile to dist/
 npm run dev         # watch build
 npm test            # build + deterministic local tests
 npm run check       # typecheck + tests
+```
+
+Against a real installation:
+
+```bash
+npm run verify:assets      # resolve every pinned upstream asset and checksum
+npm run verify:handshake   # MCP initialize + tools/list against the emitted
+                           # client configs; remote servers whose host app is
+                           # not running are reported as SKIP
 ```
 
 ## License

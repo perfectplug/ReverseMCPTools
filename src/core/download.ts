@@ -216,6 +216,23 @@ function inferArchiveFormat(archivePath: string): ArchiveFormat | undefined {
   return undefined;
 }
 
+const S_IFMT = 0o170000;
+const S_IFLNK = 0o120000;
+
+/**
+ * Reject ZIP symlink entries outright. Validating the entry name is not enough:
+ * a symlink's target is its *content*, so a link pointing outside the
+ * destination lets a later entry write straight through it. That is
+ * GHSA-jmr9-qjv8-65gv in extract-zip, which has no upstream fix. None of the
+ * managed archives ship symlinks, so refusing them costs nothing.
+ */
+function validateArchiveMode(entryName: string, externalFileAttributes: number): void {
+  const mode = (externalFileAttributes >>> 16) & 0xffff;
+  if ((mode & S_IFMT) === S_IFLNK) {
+    throw new Error(`Unsafe archive entry (symlink): ${entryName}`);
+  }
+}
+
 function validateArchiveEntry(entryName: string): void {
   const normalized = entryName.replace(/\\/g, "/");
   const parts = normalized.split("/");
@@ -256,7 +273,10 @@ export async function extractArchive(
   if (format === "zip") {
     await extractZipPackage(source, {
       dir: destination,
-      onEntry: (entry) => validateArchiveEntry(entry.fileName),
+      onEntry: (entry) => {
+        validateArchiveEntry(entry.fileName);
+        validateArchiveMode(entry.fileName, entry.externalFileAttributes);
+      },
     });
     return;
   }

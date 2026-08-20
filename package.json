@@ -1,6 +1,6 @@
 {
   "name": "reverse-mcp-tools",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "description": "One-click installer for reverse-engineering MCP servers (Ghidra, JADX, x64dbg, jshook/Frida) into your MCP clients.",
   "type": "module",
   "bin": {
@@ -24,6 +24,7 @@
     "check": "npm run typecheck && npm run test",
     "verify:write": "npm run build && node scripts/verify-write.mjs",
     "verify:assets": "npm run build && node scripts/verify-assets.mjs",
+    "verify:handshake": "npm run build && node scripts/verify-mcp-handshake.mjs",
     "prepack": "npm run build"
   },
   "keywords": [

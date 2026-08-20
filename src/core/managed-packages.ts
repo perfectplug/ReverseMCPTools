@@ -94,6 +94,13 @@ export async function ensurePythonVenv(
     venvDir: string;
     packages: string[];
     env?: Record<string, string>;
+    /**
+     * Modules the emitted server actually imports. A resolved-but-unusable
+     * environment (an unpinned dependency that moved a module across a major
+     * release, a half-deleted cache) otherwise only fails later, inside the MCP
+     * client, as a server that never connects.
+     */
+    imports?: string[];
   },
 ): Promise<string> {
   const python = venvPythonPath(opts.venvDir, ctx.platform);
@@ -103,13 +110,27 @@ export async function ensurePythonVenv(
   };
   const completionMarker = path.join(opts.venvDir, ".remcp-complete");
   const expectedMarker = `${opts.packages.join("\n")}\n`;
+  const importsSatisfied = async (): Promise<boolean> => {
+    if (!opts.imports?.length) return true;
+    const probe = await ctx.run(
+      python,
+      ["-c", opts.imports.map((name) => `import ${name}`).join("\n")],
+      { allowFailure: true, env, timeoutMs: 120_000 },
+    );
+    return probe.ok;
+  };
 
   await ensureDir(path.dirname(opts.venvDir));
   const completed = await fsp
     .readFile(completionMarker, "utf8")
     .then((value) => value === expectedMarker)
     .catch(() => false);
-  if ((await exists(python)) && completed) return python;
+  if ((await exists(python)) && completed && (await importsSatisfied())) {
+    return python;
+  }
+  // Never leave a completion marker on an environment that failed its check;
+  // a later run must redo the install instead of trusting the marker.
+  await fsp.rm(completionMarker, { force: true });
 
   if (!(await exists(python))) {
     const created = await ctx.run(
@@ -138,6 +159,11 @@ export async function ensurePythonVenv(
   if (!installed.ok) {
     throw new Error(
       `Could not install managed Python packages (${opts.packages.join(", ")}): ${installed.stderr.trim() || installed.stdout.trim() || "uv pip install failed"}`,
+    );
+  }
+  if (!(await importsSatisfied())) {
+    throw new Error(
+      `Managed Python environment ${opts.venvDir} installed ${opts.packages.join(", ")} but could not import ${opts.imports?.join(", ")}. The pinned requirements no longer provide the modules this server imports.`,
     );
   }
   await writeText(completionMarker, expectedMarker);

@@ -11,6 +11,10 @@ const ZIP_FIXTURE =
   "UEsDBBQAAAAIABy0/lw90VK+GQAAABcAAAAJAAAAaGVsbG8udHh0y03MS0xPTVFILErOyCxLVUjLrCgpLUoFAFBLAQIUABQAAAAIABy0/lw90VK+GQAAABcAAAAJAAAAAAAAAAAAAAAAAAAAAABoZWxsby50eHRQSwUGAAAAAAEAAQA3AAAAQAAAAAAA";
 const TRAVERSAL_ZIP =
   "UEsDBBQAAAAIACS0/lyOsOglCAAAAAYAAAANAAAALi4vZXNjYXBlLnR4dEstTk4sSAUAUEsBAhQAFAAAAAgAJLT+XI6w6CUIAAAABgAAAA0AAAAAAAAAAAAAAAAAAAAAAC4uL2VzY2FwZS50eHRQSwUGAAAAAAEAAQA7AAAAMwAAAAAA";
+// A single entry named "link" whose mode is S_IFLNK and whose content — the
+// symlink target — escapes the destination.
+const SYMLINK_ZIP =
+  "UEsDBBQAAAAAAAAAAABxMjSjEAAAABAAAAAEAAAAbGluay4uL2VzY2FwZS10YXJnZXRQSwECHgMUAAAAAAAAAAAAcTI0oxAAAAAQAAAABAAAAAAAAAAAAAAA/6EAAAAAbGlua1BLBQYAAAAAAQABADIAAAAyAAAAAAA=";
 
 test("extractArchive handles bundled ZIP and tar.gz implementations", async () => {
   const scratch = await fsp.mkdtemp(path.join(os.tmpdir(), "remcp-archive-"));
@@ -38,6 +42,23 @@ test("extractArchive handles bundled ZIP and tar.gz implementations", async () =
       await fsp.readFile(path.join(tarDest, "hello.txt"), "utf8"),
       "managed tar fixture",
     );
+  } finally {
+    await fsp.rm(scratch, { recursive: true, force: true });
+  }
+});
+
+test("extractArchive rejects ZIP symlink entries", async () => {
+  const scratch = await fsp.mkdtemp(path.join(os.tmpdir(), "remcp-zipsymlink-"));
+  try {
+    const zip = path.join(scratch, "symlink.zip");
+    const destination = path.join(scratch, "output");
+    await fsp.writeFile(zip, Buffer.from(SYMLINK_ZIP, "base64"));
+    // The entry name itself is harmless; only its symlink mode makes it unsafe.
+    await assert.rejects(
+      extractArchive(zip, destination),
+      /unsafe archive entry \(symlink\)/i,
+    );
+    await assert.rejects(fsp.lstat(path.join(destination, "link")));
   } finally {
     await fsp.rm(scratch, { recursive: true, force: true });
   }
