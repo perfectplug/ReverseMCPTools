@@ -190,10 +190,12 @@ class GenericClient implements ClientTarget {
       return { configPath, written };
     }
 
-    const { backupPath } = await writeJsonWithBackup(configPath, next, {
-      backupStamp: "remcp",
-    });
-    return { configPath, backupPath, written };
+    const { backupPath, backupCreated } = await writeJsonWithBackup(
+      configPath,
+      next,
+      { backupStamp: "remcp" },
+    );
+    return { configPath, backupPath, backupCreated, written };
   }
 }
 

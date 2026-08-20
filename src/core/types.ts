@@ -96,6 +96,8 @@ export interface ClientTarget {
 export interface ClientWriteResult {
   configPath: string;
   backupPath?: string;
+  /** False when `backupPath` is a backup an earlier run already made. */
+  backupCreated?: boolean;
   written: string[];
 }
 

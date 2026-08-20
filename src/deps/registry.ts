@@ -363,7 +363,9 @@ async function detectPythonIn(
     installed: ok,
     version: v,
     path: python,
-    detail: ok ? undefined : `Managed Python ${v ?? "unknown"}; need 3.13+`,
+    detail: ok
+      ? undefined
+      : `Managed Python ${v ?? "unknown"}; need ${PYTHON_VERSION}`,
   };
 }
 

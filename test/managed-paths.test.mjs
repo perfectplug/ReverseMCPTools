@@ -1,10 +1,24 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
 import { toolsDir } from "../dist/core/platform.js";
 import { managedEnv, managedLayout } from "../dist/core/layout.js";
+
+/**
+ * Expected form of a managed root. On Windows the tool expands 8.3 short names,
+ * so build the expectation from the real long temp directory rather than from
+ * whatever short form `os.tmpdir()` happens to report.
+ */
+function expectedRoot(...segments) {
+  const base =
+    process.platform === "win32"
+      ? fs.realpathSync.native(os.tmpdir())
+      : os.tmpdir();
+  return path.resolve(base, ...segments);
+}
 
 function isWithin(root, candidate) {
   const relative = path.relative(path.resolve(root), path.resolve(candidate));
@@ -33,7 +47,8 @@ test("toolsDir uses explicit, primary env, legacy env, then platform default", (
   const primaryBefore = process.env.REMCP_TOOLS_DIR;
   const legacyBefore = process.env.REVERSE_MCP_TOOLS_DIR;
 
-  const base = path.join(os.tmpdir(), `remcp-root-priority-${process.pid}`);
+  const stem = `remcp-root-priority-${process.pid}`;
+  const base = path.join(os.tmpdir(), stem);
   const explicit = path.join(base, "explicit");
   const primary = path.join(base, "primary");
   const legacy = path.join(base, "legacy");
@@ -41,12 +56,12 @@ test("toolsDir uses explicit, primary env, legacy env, then platform default", (
   try {
     process.env.REMCP_TOOLS_DIR = primary;
     process.env.REVERSE_MCP_TOOLS_DIR = legacy;
-    assert.equal(toolsDir(explicit), path.resolve(explicit));
+    assert.equal(toolsDir(explicit), expectedRoot(stem, "explicit"));
 
-    assert.equal(toolsDir(), path.resolve(primary));
+    assert.equal(toolsDir(), expectedRoot(stem, "primary"));
 
     delete process.env.REMCP_TOOLS_DIR;
-    assert.equal(toolsDir(), path.resolve(legacy));
+    assert.equal(toolsDir(), expectedRoot(stem, "legacy"));
 
     delete process.env.REVERSE_MCP_TOOLS_DIR;
     const fallback = toolsDir();
@@ -56,14 +71,47 @@ test("toolsDir uses explicit, primary env, legacy env, then platform default", (
         : os.userInfo().username.replace(/[^a-z0-9_.-]/gi, "_");
     const expected =
       process.platform === "win32"
-        ? path.resolve(os.tmpdir(), "ReverseMCPTools")
-        : path.resolve(os.tmpdir(), `reverse-mcp-tools-${userId}`);
+        ? expectedRoot("ReverseMCPTools")
+        : expectedRoot(`reverse-mcp-tools-${userId}`);
     assert.equal(fallback, expected);
   } finally {
     restoreEnv("REMCP_TOOLS_DIR", primaryBefore);
     restoreEnv("REVERSE_MCP_TOOLS_DIR", legacyBefore);
   }
 });
+
+test(
+  "the managed root never records a Windows 8.3 short path",
+  { skip: process.platform !== "win32" ? "windows only" : false },
+  () => {
+    const primaryBefore = process.env.REMCP_TOOLS_DIR;
+    const legacyBefore = process.env.REVERSE_MCP_TOOLS_DIR;
+    try {
+      delete process.env.REMCP_TOOLS_DIR;
+      delete process.env.REVERSE_MCP_TOOLS_DIR;
+      const root = toolsDir();
+      // Every managed path is copied verbatim into client configs, so a short
+      // name such as C:\Users\ADMINI~1\... must never survive into the root.
+      assert.equal(
+        /(^|\\)[^\\]*~\d(\\|$)/.test(root),
+        false,
+        `8.3 short path leaked into the managed root: ${root}`,
+      );
+      assert.equal(root, expectedRoot("ReverseMCPTools"));
+
+      // An explicitly supplied short path is expanded the same way.
+      if (/~\d/.test(os.tmpdir())) {
+        assert.equal(
+          toolsDir(path.join(os.tmpdir(), "Explicit")),
+          expectedRoot("Explicit"),
+        );
+      }
+    } finally {
+      restoreEnv("REMCP_TOOLS_DIR", primaryBefore);
+      restoreEnv("REVERSE_MCP_TOOLS_DIR", legacyBefore);
+    }
+  },
+);
 
 test("toolsDir converts a relative explicit root to an absolute path", () => {
   const relative = path.join(

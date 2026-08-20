@@ -13,7 +13,7 @@ import {
   extractArchive,
   githubReleaseAsset,
 } from "../core/download.js";
-import { managedEnv, managedLayout } from "../core/layout.js";
+import { managedLayout } from "../core/layout.js";
 import {
   assertPythonAtLeast,
   ensureGitHubSnapshot,
@@ -187,8 +187,9 @@ function jadxEnvironment(
   const layout = managedLayout(ctx.toolsDir);
   const environmentDir = path.join(layout.envs, "jadx-mcp");
   const base = uvManagedEnv(ctx.toolsDir, pythonPath, environmentDir);
-  const effectiveJavaHome =
-    javaHome ?? managedEnv(ctx.toolsDir).JAVA_HOME ?? "";
+  // Only the real install path knows a JAVA_HOME; a dry run has no managed JDK
+  // resolved yet and simply omits it.
+  const effectiveJavaHome = javaHome ?? "";
   return {
     ...base,
     PYTHONNOUSERSITE: "1",

@@ -78,37 +78,52 @@ export async function readJsonSafe<T = unknown>(
   try {
     return JSON.parse(stripped) as T;
   } catch {
-    // Tolerate trailing commas, a common hand-edit artifact in these configs.
-    const noTrailing = stripped.replace(/,(\s*[}\]])/g, "$1");
-    return JSON.parse(noTrailing) as T;
+    try {
+      // Tolerate trailing commas, a common hand-edit artifact in these configs.
+      return JSON.parse(stripped.replace(/,(\s*[}\]])/g, "$1")) as T;
+    } catch (error) {
+      // Callers merge into what this returns, so a silent `undefined` here would
+      // drop every existing entry. Fail loudly and name the file instead.
+      throw new Error(
+        `${file} is not valid JSON (${(error as Error).message}). Fix or move it, then re-run; it was left untouched.`,
+      );
+    }
   }
 }
 
 /**
- * Atomically write JSON with a timestamped backup of any prior content.
- * Returns the backup path (if a prior file existed). Never mutates on dryRun.
+ * Atomically write JSON, preserving a backup of the content that was there
+ * before this tool first wrote to the file. Never mutates on dryRun.
+ *
+ * The backup is deliberately written once. Refreshing it on every run would
+ * replace the user's original config with this tool's own previous output, so
+ * after a second install there would be nothing left to restore.
  */
 export async function writeJsonWithBackup(
   file: string,
   data: unknown,
   opts: { dryRun?: boolean; backupStamp?: string } = {},
-): Promise<{ backupPath?: string }> {
+): Promise<{ backupPath?: string; backupCreated?: boolean }> {
   const json = JSON.stringify(data, null, 2) + "\n";
   if (opts.dryRun) return {};
 
   await ensureDir(path.dirname(file));
 
   let backupPath: string | undefined;
+  let backupCreated = false;
   if (await exists(file)) {
     const stamp = opts.backupStamp ?? "backup";
     backupPath = `${file}.${stamp}.bak`;
-    await fsp.copyFile(file, backupPath);
+    if (!(await exists(backupPath))) {
+      await fsp.copyFile(file, backupPath);
+      backupCreated = true;
+    }
   }
 
   const tmp = `${file}.tmp-${process.pid}`;
   await fsp.writeFile(tmp, json, "utf8");
   await fsp.rename(tmp, file);
-  return { backupPath };
+  return { backupPath, backupCreated };
 }
 
 export async function copyFile(src: string, dest: string): Promise<void> {

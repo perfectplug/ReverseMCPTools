@@ -11,9 +11,17 @@ import {
 import { managedLayout } from "./core/layout.js";
 import { RECIPES, getRecipe, recipesForPlatform } from "./recipes/registry.js";
 import { CLIENTS, getClient } from "./clients/registry.js";
-import { runInstall, printReport } from "./engine.js";
+import { runInstall, printReport, installHadFailures } from "./engine.js";
+import type { InstallReport } from "./engine.js";
 import { DEPENDENCIES } from "./deps/registry.js";
 import os from "node:os";
+import { createRequire } from "node:module";
+
+// Read the real version rather than repeating it here, where it silently drifts
+// out of step with package.json on every release.
+const { version: VERSION } = createRequire(import.meta.url)(
+  "../package.json",
+) as { version: string };
 
 function createContext(opts: {
   dryRun: boolean;
@@ -31,6 +39,12 @@ function createContext(opts: {
     run: (cmd, args, o) => exec(cmd, args, o),
     depStatus: new Map(),
   };
+}
+
+/** Print the report and surface a partial install as a non-zero exit status. */
+function finishInstall(ctx: InstallContext, report: InstallReport): void {
+  printReport(ctx, report);
+  if (installHadFailures(report)) process.exitCode = 1;
 }
 
 function parseCsv(v: string | undefined): string[] {
@@ -114,7 +128,7 @@ async function interactiveInstall(flags: {
   const recipes = chosenToolIds.map(getRecipe);
   const clients = chosenClientIds.map(getClient);
   const report = await runInstall(ctx, recipes, clients);
-  printReport(ctx, report);
+  finishInstall(ctx, report);
 }
 
 async function nonInteractiveInstall(flags: {
@@ -169,7 +183,7 @@ async function nonInteractiveInstall(flags: {
   });
 
   const report = await runInstall(ctx, recipes, clients);
-  printReport(ctx, report);
+  finishInstall(ctx, report);
 }
 
 async function doctor(toolsDir?: string): Promise<void> {
@@ -230,7 +244,7 @@ export async function main(argv: string[]): Promise<void> {
     .description(
       "One-click installer for reverse-engineering MCP servers (Ghidra, JADX, x64dbg, jshook).",
     )
-    .version("0.2.2")
+    .version(VERSION)
     .option(
       "--tools-dir <path>",
       "shared root for all managed SDKs, binaries, MCP servers and caches (or REMCP_TOOLS_DIR)",

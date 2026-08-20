@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { Arch, Platform } from "./types.js";
@@ -22,6 +23,33 @@ export function isWindows(): boolean {
 }
 
 /**
+ * Expand a Windows 8.3 short path ("C:\\Users\\ADMINI~1\\...") to its real long
+ * form. `%TEMP%` commonly reports the short name, and every managed path is
+ * copied verbatim into client configs and child-process environments, where a
+ * short name is opaque to read and stops resolving if 8.3 name generation is
+ * later disabled on the volume. Only the longest existing ancestor can be
+ * resolved, so the not-yet-created tail is re-appended.
+ */
+function longPath(target: string): string {
+  const resolved = path.resolve(target);
+  if (!isWindows()) return resolved;
+
+  const tail: string[] = [];
+  let cursor = resolved;
+  for (;;) {
+    try {
+      const real = fs.realpathSync.native(cursor);
+      return tail.length ? path.join(real, ...tail.reverse()) : real;
+    } catch {
+      const parent = path.dirname(cursor);
+      if (parent === cursor) return resolved;
+      tail.push(path.basename(cursor));
+      cursor = parent;
+    }
+  }
+}
+
+/**
  * Managed directory where runtimes, tools, plugins and download caches live.
  * With no override, use one fixed directory under the OS temporary directory.
  *
@@ -34,10 +62,10 @@ export function toolsDir(explicit?: string): string {
     explicit?.trim() ||
     process.env.REMCP_TOOLS_DIR?.trim() ||
     process.env.REVERSE_MCP_TOOLS_DIR?.trim();
-  if (configured) return path.resolve(configured);
+  if (configured) return longPath(configured);
 
   if (isWindows()) {
-    return path.resolve(os.tmpdir(), "ReverseMCPTools");
+    return longPath(path.join(os.tmpdir(), "ReverseMCPTools"));
   }
   const userId =
     typeof process.getuid === "function"

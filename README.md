@@ -152,7 +152,14 @@ client's standard configuration directory.
   executable.
 - **HTTP/SSE servers** (x64dbg) use the shared `mcp-remote` copy for stdio-only
   clients and a plain URL for clients that support remote transports.
-- Existing configs are **backed up** (`*.remcp.bak`) before every write.
+- Existing configs are **backed up** to `*.remcp.bak` before the first write.
+  That backup is never refreshed, so it always holds the config as it was before
+  this tool first touched it; a later run cannot replace it with this tool's own
+  earlier output.
+- `%TEMP%` often reports an **8.3 short path** (`C:\Users\ADMINI~1\...`). The
+  managed root is expanded to its real long form first, because these paths are
+  written verbatim into client configs and stop resolving if 8.3 name generation
+  is disabled on the volume.
 
 ## Important notes
 

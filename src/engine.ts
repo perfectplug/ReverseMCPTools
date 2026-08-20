@@ -149,7 +149,11 @@ export async function runInstall(
           : `${client.name}: wrote ${res.written.join(", ")} → ${res.configPath}`,
       );
       if (res.backupPath) {
-        ctx.logger.detail(`Backed up previous config to ${res.backupPath}`);
+        ctx.logger.detail(
+          res.backupCreated
+            ? `Backed up the previous config to ${res.backupPath}`
+            : `Pre-existing config backup kept at ${res.backupPath}`,
+        );
       }
     } catch (err) {
       const msg = (err as Error).message;
@@ -159,6 +163,17 @@ export async function runInstall(
   }
 
   return { recipes: recipeOutcomes, clients: clientOutcomes };
+}
+
+/**
+ * True when any recipe or client did not complete. Callers turn this into a
+ * non-zero exit status so scripted installs can detect a partial result instead
+ * of reading a success exit code over a summary full of failures.
+ */
+export function installHadFailures(report: InstallReport): boolean {
+  return (
+    report.recipes.some((r) => !r.ok) || report.clients.some((c) => !c.ok)
+  );
 }
 
 /** Print a human-readable summary + the post-install checklist. */
@@ -177,7 +192,9 @@ export function printReport(ctx: InstallContext, report: InstallReport): void {
 
   for (const c of report.clients) {
     const mark = c.ok ? color.green("✔") : color.red("✖");
-    log.info(`${mark} ${c.client.name}${c.configPath ? color.dim(` → ${c.configPath}`) : ""}`);
+    log.info(
+      `${mark} ${c.client.name}${c.configPath ? color.dim(` → ${c.configPath}`) : ""}${c.error ? color.red(` — ${c.error}`) : ""}`,
+    );
   }
 
   // Next steps grouped by recipe that succeeded.
