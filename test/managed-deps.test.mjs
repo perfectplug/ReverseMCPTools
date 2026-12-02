@@ -27,7 +27,7 @@ test("managed runtime detection requires completion markers and complete SDK tre
     const layout = managedLayout(root);
     const java = path.join(layout.jdk21, "jdk", "bin", "java.exe");
     const javac = path.join(layout.jdk21, "jdk", "bin", "javac.exe");
-    const uv = path.join(layout.uv, "0.12.0", "uv.exe");
+    const uv = path.join(layout.uv, "0.13.12", "uv.exe");
     const python = path.join(
       layout.python,
       "cpython-3.13",
@@ -61,10 +61,10 @@ test("managed runtime detection requires completion markers and complete SDK tre
           base === "java.exe"
             ? { stdout: "", stderr: 'openjdk version "21.0.12"' }
             : base === "uv.exe"
-              ? { stdout: "uv 0.12.0", stderr: "" }
+              ? { stdout: "uv 0.13.12", stderr: "" }
               : base === "python.exe"
                 ? { stdout: "Python 3.13.11", stderr: "" }
-                : { stdout: "v22.23.2", stderr: "" };
+                : { stdout: "v22.23.5", stderr: "" };
         return { code: 0, ok: true, ...output };
       },
       depStatus: new Map(),
@@ -80,7 +80,7 @@ test("managed runtime detection requires completion markers and complete SDK tre
     );
     await fsp.writeFile(
       path.join(layout.uv, ".remcp-complete"),
-      "uv@0.12.0\n",
+      "uv@0.13.12\n",
     );
     await fsp.writeFile(
       path.join(layout.python, ".remcp-complete"),
@@ -88,7 +88,7 @@ test("managed runtime detection requires completion markers and complete SDK tre
     );
     await fsp.writeFile(
       path.join(layout.node22, ".remcp-complete"),
-      "node@22.23.2\n",
+      "node@22.23.5\n",
     );
 
     assert.equal((await DEPENDENCIES.jdk21.detect(ctx)).installed, true);

@@ -30,7 +30,7 @@ const managedNode = path.join(
   tmp,
   "runtimes",
   "node-22",
-  "node-v22.23.2",
+  "node-v22.23.5",
   process.platform === "win32" ? "node.exe" : path.join("bin", "node"),
 );
 const managedJshook = path.join(

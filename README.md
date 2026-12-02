@@ -9,8 +9,8 @@ Supported tools:
 
 | Tool | MCP project | Host app | Runtime deps |
 |------|-------------|----------|--------------|
-| **Ghidra** | [LaurieWired/GhidraMCP](https://github.com/LaurieWired/GhidraMCP) | Ghidra 11.3.2 | JDK 21, Python 3.13, uv |
-| **JADX** | [zinja-coder/jadx-ai-mcp](https://github.com/zinja-coder/jadx-ai-mcp) + jadx-mcp-server | jadx-gui 1.5.6 | JDK 21, Python 3.13, uv |
+| **Ghidra** | [LaurieWired/GhidraMCP](https://github.com/LaurieWired/GhidraMCP) | Ghidra 12.1.4 | JDK 21, Python 3.13, uv |
+| **JADX** | [zinja-coder/jadx-ai-mcp](https://github.com/zinja-coder/jadx-ai-mcp) + jadx-mcp-server | jadx-gui 1.5.7 | JDK 21, Python 3.13, uv |
 | **x64dbg** | [SetsunaYukiOvO/x64dbg-mcp](https://github.com/SetsunaYukiOvO/x64dbg-mcp) | x64dbg / x32dbg snapshot 2026.05.27 | Node 22 (stdio bridge) |
 | **jshook** | [vmoranv/jshookmcp](https://github.com/vmoranv/jshookmcp) | none | Node 22 |
 

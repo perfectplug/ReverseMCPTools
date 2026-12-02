@@ -5,18 +5,6 @@ import path from "node:path";
 import test from "node:test";
 
 import { ensurePythonVenv } from "../dist/core/managed-packages.js";
-import { bridgeDependencies } from "../dist/recipes/ghidra.js";
-
-const PEP723_BRIDGE = `# /// script
-# requires-python = ">=3.10"
-# dependencies = [
-#     "requests>=2,<3",
-#     "mcp>=1.2.0,<2",
-# ]
-# ///
-
-from mcp.server.fastmcp import FastMCP
-`;
 
 /**
  * Build a scratch root plus a context whose \`run\` fakes uv and the managed
@@ -66,51 +54,6 @@ async function harness(options = {}) {
     args: { uvPath: path.join(scratch, "uv.exe"), pythonPath: path.join(scratch, "python.exe"), venvDir },
   };
 }
-
-test("bridgeDependencies honours the PEP 723 constraints the bridge ships", async () => {
-  const scratch = await fsp.mkdtemp(path.join(os.tmpdir(), "remcp-bridge-"));
-  try {
-    const bridge = path.join(scratch, "bridge_mcp_ghidra.py");
-    await fsp.writeFile(bridge, PEP723_BRIDGE);
-    // The upstream header caps mcp below the major that moved mcp.server.fastmcp.
-    assert.deepEqual(await bridgeDependencies(bridge), [
-      "requests>=2,<3",
-      "mcp>=1.2.0,<2",
-    ]);
-
-    const noHeader = path.join(scratch, "plain.py");
-    await fsp.writeFile(noHeader, "import requests\n");
-    assert.deepEqual(await bridgeDependencies(noHeader), [
-      "mcp>=1.2.0,<2",
-      "requests>=2,<3",
-    ]);
-
-    // A missing file must still yield constrained requirements, never a bare
-    // unpinned "mcp".
-    const missing = await bridgeDependencies(path.join(scratch, "nope.py"));
-    assert.ok(missing.every((dep) => /[<>=]/.test(dep)));
-  } finally {
-    await fsp.rm(scratch, { recursive: true, force: true });
-  }
-});
-
-test("bridgeDependencies refuses requirements that are not plain PEP 508 specs", async () => {
-  const scratch = await fsp.mkdtemp(path.join(os.tmpdir(), "remcp-bridge-unsafe-"));
-  try {
-    const bridge = path.join(scratch, "bridge_mcp_ghidra.py");
-    await fsp.writeFile(
-      bridge,
-      '# /// script\n# dependencies = [\n#     "--index-url=http://example.invalid/simple",\n#     "mcp",\n# ]\n# ///\n',
-    );
-    // Anything that could reach uv as a flag or URL falls back to the pins.
-    assert.deepEqual(await bridgeDependencies(bridge), [
-      "mcp>=1.2.0,<2",
-      "requests>=2,<3",
-    ]);
-  } finally {
-    await fsp.rm(scratch, { recursive: true, force: true });
-  }
-});
 
 test("a completed environment that cannot import its modules is rebuilt", async () => {
   const h = await harness();

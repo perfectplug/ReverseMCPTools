@@ -4,14 +4,14 @@
 import { githubReleaseAsset } from "../dist/core/download.js";
 
 const checks = [
-  ["Ghidra 11.3.2 (pinned)", "NationalSecurityAgency/ghidra", /ghidra_11\.3\.2_PUBLIC_.*\.zip$/i, "Ghidra_11.3.2_build", false],
-  ["GhidraMCP plugin", "LaurieWired/GhidraMCP", /GhidraMCP.*\.zip$/i, "1.4", true],
-  ["jadx release (win-gui)", "skylot/jadx", /jadx-gui-.*\.zip$/i, "v1.5.6", true],
-  ["jadx release (cross)", "skylot/jadx", /jadx-\d.*\.zip$/i, "v1.5.6", true],
+  ["Ghidra 12.1.4 (pinned)", "NationalSecurityAgency/ghidra", /ghidra_12\.1\.4_PUBLIC_.*\.zip$/i, "Ghidra_12.1.4_build", false],
+  ["GhidraMCP release", "LaurieWired/GhidraMCP", /GhidraMCP.*\.zip$/i, "2.0", true],
+  ["jadx release (win-gui)", "skylot/jadx", /jadx-gui-.*\.zip$/i, "v1.5.7", true],
+  ["jadx release (cross)", "skylot/jadx", /jadx-\d.*\.zip$/i, "v1.5.7", true],
   ["x64dbg snapshot", "x64dbg/x64dbg", /snapshot_.*\.zip$/i, "2026.05.27", true],
-  ["x64dbg-mcp .dp64", "SetsunaYukiOvO/x64dbg-mcp", /x64dbg_mcp\.dp64$/i, "v1.0.10", true],
-  ["x64dbg-mcp .dp32", "SetsunaYukiOvO/x64dbg-mcp", /x32dbg_mcp\.dp32$/i, "v1.0.10", true],
-  ["uv 0.12.0 (win-x64)", "astral-sh/uv", /^uv-x86_64-pc-windows-msvc\.zip$/i, "0.12.0", true],
+  ["x64dbg-mcp .dp64", "SetsunaYukiOvO/x64dbg-mcp", /x64dbg_mcp\.dp64$/i, "v1.0.12", true],
+  ["x64dbg-mcp .dp32", "SetsunaYukiOvO/x64dbg-mcp", /x32dbg_mcp\.dp32$/i, "v1.0.12", true],
+  ["uv 0.13.12 (win-x64)", "astral-sh/uv", /^uv-x86_64-pc-windows-msvc\.zip$/i, "0.13.12", true],
 ];
 
 let ok = true;
@@ -30,12 +30,12 @@ for (const [name, repo, re, tag, requireDigest] of checks) {
 
 const endpointChecks = [
   [
-    "Ghidra 11.3.2 published SHA-256",
+    "Ghidra 12.1.4 published SHA-256",
     async () => {
       const expected =
-        "99d45035bdcc3d6627e7b1232b7b379905a9fad76c772c920602e2b5d8b2dac2";
+        "ddac49f903da9d5bac833e5cc79395098b9c33cfd3279be5f31bd00387d2d4db";
       const res = await fetch(
-        "https://api.github.com/repos/NationalSecurityAgency/ghidra/releases/tags/Ghidra_11.3.2_build",
+        "https://api.github.com/repos/NationalSecurityAgency/ghidra/releases/tags/Ghidra_12.1.4_build",
         { headers: { "User-Agent": "reverse-mcp-tools" } },
       );
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -47,17 +47,17 @@ const endpointChecks = [
     },
   ],
   [
-    "Node.js 22.23.2 checksums",
+    "Node.js 22.23.5 checksums",
     async () => {
       const res = await fetch(
-        "https://nodejs.org/download/release/v22.23.2/SHASUMS256.txt",
+        "https://nodejs.org/download/release/v22.23.5/SHASUMS256.txt",
       );
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const text = await res.text();
-      if (!text.includes("node-v22.23.2-win-x64.zip")) {
+      if (!text.includes("node-v22.23.5-win-x64.zip")) {
         throw new Error("win-x64 archive missing from SHASUMS256.txt");
       }
-      return "node-v22.23.2-win-x64.zip";
+      return "node-v22.23.5-win-x64.zip";
     },
   ],
   [
@@ -88,11 +88,11 @@ const endpointChecks = [
     "jshook npm package (pinned)",
     async () => {
       const res = await fetch(
-        "https://registry.npmjs.org/@jshookmcp%2Fjshook/0.3.4",
+        "https://registry.npmjs.org/@jshookmcp%2Fjshook/0.4.7",
       );
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
-      if (data.version !== "0.3.4" || !data.dist?.integrity) {
+      if (data.version !== "0.4.7" || !data.dist?.integrity) {
         throw new Error("version or integrity missing");
       }
       return `@jshookmcp/jshook@${data.version}`;
@@ -102,11 +102,11 @@ const endpointChecks = [
     "mcp-remote npm package (pinned)",
     async () => {
       const res = await fetch(
-        "https://registry.npmjs.org/mcp-remote/0.1.38",
+        "https://registry.npmjs.org/mcp-remote/0.17.2",
       );
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
-      if (data.version !== "0.1.38" || !data.dist?.integrity) {
+      if (data.version !== "0.17.2" || !data.dist?.integrity) {
         throw new Error("version or integrity missing");
       }
       return `mcp-remote@${data.version}`;

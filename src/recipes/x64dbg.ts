@@ -19,14 +19,14 @@ import {
 
 const PLUGIN_REPO = "SetsunaYukiOvO/x64dbg-mcp";
 const X64DBG_REPO = "x64dbg/x64dbg";
-const PLUGIN_TAG = "v1.0.10";
+const PLUGIN_TAG = "v1.0.12";
 const X64DBG_TAG = "2026.05.27";
-const MCP_REMOTE_VERSION = "0.1.38";
+const MCP_REMOTE_VERSION = "0.17.2";
 const PORT = 3000;
 
 function defaultPluginConfig(): Record<string, unknown> {
   return {
-    version: "1.0.10",
+    version: "1.0.12",
     server: { address: "127.0.0.1", port: PORT },
     permissions: {
       allow_memory_write: false,
@@ -309,7 +309,7 @@ export const x64dbgRecipe: Recipe = {
   postInstallNotes: [
     "Launch x64dbg or x32dbg from the managed release directory. The MCP HTTP server auto-starts on 127.0.0.1:3000.",
     "Memory writes, register writes and script execution remain disabled by default in the managed plugin config.",
-    "stdio-only clients use the fixed managed mcp-remote@0.1.38 installation; no npx download is needed at client startup.",
+    "stdio-only clients use the fixed managed mcp-remote@0.17.2 installation; no npx download is needed at client startup.",
     "Run x64dbg in a VM or sandbox when analysing untrusted binaries.",
   ],
 

@@ -25,7 +25,7 @@ import {
 } from "../core/managed-packages.js";
 
 const JADX_REPO = "skylot/jadx";
-const JADX_TAG = "v1.5.6";
+const JADX_TAG = "v1.5.7";
 const PLUGIN_REF = "github:zinja-coder:jadx-ai-mcp";
 const SERVER_REPO = "zinja-coder/jadx-mcp-server";
 const PLUGIN_PORT = 8650;

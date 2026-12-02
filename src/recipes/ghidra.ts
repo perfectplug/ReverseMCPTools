@@ -21,57 +21,39 @@ import {
 } from "../core/managed-packages.js";
 
 const PLUGIN_REPO = "LaurieWired/GhidraMCP";
-const PLUGIN_TAG = "1.4";
+const PLUGIN_TAG = "2.0";
 const GHIDRA_REPO = "NationalSecurityAgency/ghidra";
-const GHIDRA_VERSION = "11.3.2";
-const GHIDRA_MINOR = "11.3";
-const GHIDRA_TAG = "Ghidra_11.3.2_build";
-const GHIDRA_ASSET_RE = /ghidra_11\.3\.2_PUBLIC_.*\.zip$/i;
+const GHIDRA_VERSION = "12.1.4";
+const GHIDRA_MINOR = "12.1";
+const GHIDRA_TAG = "Ghidra_12.1.4_build";
+const GHIDRA_ASSET_RE = /ghidra_12\.1\.4_PUBLIC_.*\.zip$/i;
 const GHIDRA_SHA256 =
-  "99d45035bdcc3d6627e7b1232b7b379905a9fad76c772c920602e2b5d8b2dac2";
-const GHIDRA_FOLDER = `ghidra_${GHIDRA_VERSION}_PUBLIC`;
+  "ddac49f903da9d5bac833e5cc79395098b9c33cfd3279be5f31bd00387d2d4db";
+/** The folder the managed Ghidra extracts to, under `<tools>/ghidra/`.
+ * Exported so other recipes (jshook) resolve the same install and cannot
+ * drift to a stale version literal on the next Ghidra bump. */
+export const GHIDRA_FOLDER = `ghidra_${GHIDRA_VERSION}_PUBLIC`;
 const PORT = 8080;
 const SERVER_URL = `http://127.0.0.1:${PORT}/`;
 
 /**
- * Used when the bridge ships no readable PEP 723 header. `mcp` must stay below
- * 2.0, which moved `mcp.server.fastmcp`; an unconstrained install silently
- * resolves to a major the bridge cannot import.
+ * GhidraMCP 2.0 ships a packaged `ghidra_mcp` Python server (a prebuilt wheel),
+ * not a 1.x single-file bridge. These three files live inside the release zip:
+ *   - `ghidra_<ghidra>_PUBLIC_<date>_GhidraMCP.zip` — the Ghidra GUI extension
+ *   - `ghidra_mcp-<ver>-py3-none-any.whl`           — the MCP server wheel
+ *   - `ghidra_mcp-<ver>.tar.gz`                     — the sdist (unused)
+ * The extension and the wheel are version-locked to the Ghidra release above.
  */
-const FALLBACK_BRIDGE_PACKAGES = ["mcp>=1.2.0,<2", "requests>=2,<3"];
-/** Modules `bridge_mcp_ghidra.py` imports at startup. */
-const BRIDGE_IMPORTS = ["mcp.server.fastmcp", "requests"];
-/** A plain PEP 508 requirement — never an index URL, flag or path. */
-const SAFE_REQUIREMENT =
-  /^[A-Za-z0-9][A-Za-z0-9._-]*(?:\[[A-Za-z0-9._,-]+\])?[A-Za-z0-9.,<>=!~ *-]*$/;
-
-/**
- * Read the inline PEP 723 metadata the upstream bridge ships, so the managed
- * environment tracks the constraints that exact script was written against
- * instead of a hardcoded list that drifts as upstream releases move.
- */
-export async function bridgeDependencies(bridgePath: string): Promise<string[]> {
-  const source = await readText(bridgePath).catch(() => "");
-  const block = source.match(
-    /^#[ \t]*\/\/\/[ \t]*script[ \t]*$([\s\S]*?)^#[ \t]*\/\/\/[ \t]*$/m,
-  );
-  const metadata = (block?.[1] ?? "")
-    .split(/\r?\n/)
-    .map((line) => line.replace(/^#[ \t]?/, ""))
-    .join("\n");
-  const list = metadata.match(/dependencies[ \t]*=[ \t]*\[([\s\S]*?)\]/)?.[1];
-  if (!list) return [...FALLBACK_BRIDGE_PACKAGES];
-
-  const declared = [...list.matchAll(/["']([^"']+)["']/g)]
-    .map((match) => match[1]?.trim() ?? "")
-    .filter(Boolean);
-  // The list is passed straight to `uv pip install`, so anything that is not a
-  // plain requirement falls back rather than reaching the package manager.
-  if (!declared.length || !declared.every((dep) => SAFE_REQUIREMENT.test(dep))) {
-    return [...FALLBACK_BRIDGE_PACKAGES];
-  }
-  return declared;
-}
+const EXTENSION_ZIP_RE = /GhidraMCP\.zip$/i;
+const SERVER_WHEEL_RE = /ghidra_mcp-.*-py3-none-any\.whl$/i;
+/** Marks which GhidraMCP extension zips this recipe places into Ghidra. */
+const PLACED_EXTENSION_RE = /GhidraMCP.*\.zip$/i;
+/** Modules the `ghidra_mcp` server imports at startup; an environment that
+ * cannot import them is rebuilt rather than trusted. */
+const SERVER_IMPORTS = ["ghidra_mcp", "mcp.server.fastmcp", "requests"];
+/** `python -m ghidra_mcp` in GUI mode, talking to the plugin on `SERVER_URL`.
+ * The default MCP transport is stdio, which is what every client here spawns. */
+const SERVER_ARGS = ["-m", "ghidra_mcp", "--ghidra-server", SERVER_URL];
 
 async function ghidraVersionAt(root: string): Promise<string | undefined> {
   const propFile = path.join(root, "Ghidra", "application.properties");
@@ -116,7 +98,7 @@ async function resolveGhidraRoot(ctx: InstallContext): Promise<string> {
   ctx.logger.detail(
     `Managed Ghidra ${GHIDRA_VERSION} is missing; downloading the pinned release.`,
   );
-  const asset = await ctx.logger.task("Resolve Ghidra 11.3.2", () =>
+  const asset = await ctx.logger.task(`Resolve Ghidra ${GHIDRA_VERSION}`, () =>
     githubReleaseAsset(GHIDRA_REPO, GHIDRA_ASSET_RE, GHIDRA_TAG),
   );
   const archive = path.join(layout.downloads, "ghidra", asset.name);
@@ -169,16 +151,15 @@ export const ghidraRecipe: Recipe = {
   id: "ghidra",
   name: "Ghidra MCP",
   description:
-    "Managed Ghidra 11.3.2 + isolated Python MCP bridge (LaurieWired/GhidraMCP).",
+    "Managed Ghidra 12.1.4 + isolated GhidraMCP 2.0 Python server (LaurieWired/GhidraMCP).",
   hostApp: "Ghidra",
   platforms: ["win32", "darwin", "linux"],
   dependencies: ["jdk21", "uv", "python"],
-  approxDownloadMb: 400,
+  approxDownloadMb: 560,
 
   async install(ctx: InstallContext): Promise<RecipeInstallResult> {
     const layout = managedLayout(ctx.toolsDir);
     const serverDir = path.join(layout.servers, "ghidra-mcp");
-    const bridgePath = path.join(serverDir, "bridge_mcp_ghidra.py");
     const venvDir = path.join(layout.envs, "ghidra-mcp");
     const managedPython = venvPythonPath(venvDir, ctx.platform);
     const plannedLauncher = launcherPath(ctx);
@@ -190,17 +171,17 @@ export const ghidraRecipe: Recipe = {
 
     if (ctx.dryRun) {
       ctx.logger.detail(
-        `(dry-run) would install Ghidra under ${path.join(layout.tools, "ghidra")}, create ${venvDir}, install mcp+requests there, and generate ${plannedLauncher}.`,
+        `(dry-run) would install Ghidra ${GHIDRA_VERSION} under ${path.join(layout.tools, "ghidra")}, place the GhidraMCP ${PLUGIN_TAG} extension, install the bundled ghidra_mcp wheel into ${venvDir}, and generate ${plannedLauncher}.`,
       );
       return {
         servers: {
           ghidra: {
             command: managedPython,
-            args: [bridgePath, "--ghidra-server", SERVER_URL],
+            args: SERVER_ARGS,
             env: baseServerEnv,
           },
         },
-        placedFiles: [bridgePath, managedPython, plannedLauncher],
+        placedFiles: [managedPython, plannedLauncher],
       };
     }
 
@@ -227,24 +208,27 @@ export const ghidraRecipe: Recipe = {
 
     const extensionsDir = path.join(ghidraRoot, "Ghidra", "Extensions");
     await ensureDir(extensionsDir);
+    await ensureDir(serverDir);
     const serverCompletion = path.join(serverDir, ".remcp-complete");
+    const wheelMarker = path.join(serverDir, ".remcp-wheel");
+
     const existingExtension = (await fsp.readdir(extensionsDir).catch(() => []))
-      .find((name) => /GhidraMCP.*\.zip$/i.test(name));
+      .find((name) => PLACED_EXTENSION_RE.test(name));
     let extensionDest = existingExtension
       ? path.join(extensionsDir, existingExtension)
       : "";
+    let wheelPath = await readText(wheelMarker)
+      .then((value) => value.trim())
+      .catch(() => "");
 
     if (
       !extensionDest ||
-      !(await exists(bridgePath)) ||
+      !wheelPath ||
+      !(await exists(wheelPath)) ||
       !(await exists(serverCompletion))
     ) {
       const asset = await ctx.logger.task("Resolve GhidraMCP release", () =>
-        githubReleaseAsset(
-          PLUGIN_REPO,
-          /GhidraMCP.*\.zip$/i,
-          PLUGIN_TAG,
-        ),
+        githubReleaseAsset(PLUGIN_REPO, PLACED_EXTENSION_RE, PLUGIN_TAG),
       );
       const download = path.join(
         layout.downloads,
@@ -255,40 +239,27 @@ export const ghidraRecipe: Recipe = {
         downloadFile(asset.url, download, { sha256: asset.sha256 }),
       );
       const extractDir = path.join(serverDir, `source-${asset.tag}`);
+      await fsp.rm(extractDir, { recursive: true, force: true });
       await ctx.logger.task("Extract GhidraMCP release", () =>
         extractArchive(download, extractDir),
       );
 
       const files = await walkFiles(extractDir);
-      let extensionZip =
-        files.find(
-          (file) =>
-            /GhidraMCP.*\.zip$/i.test(path.basename(file)) &&
-            !/release/i.test(path.basename(file)),
-        ) ?? files.find((file) => /\.zip$/i.test(path.basename(file)));
-      if (!extensionZip) extensionZip = download;
-
-      let bridgeSource = files.find(
-        (file) =>
-          path.basename(file).toLowerCase() === "bridge_mcp_ghidra.py",
+      const extensionZip = files.find((file) =>
+        EXTENSION_ZIP_RE.test(path.basename(file)),
       );
-      if (!bridgeSource) {
-        const bridgeAsset = await githubReleaseAsset(
-          PLUGIN_REPO,
-          /bridge_mcp_ghidra\.py$/i,
-          PLUGIN_TAG,
+      if (!extensionZip) {
+        throw new Error(
+          `GhidraMCP ${asset.tag} contained no Ghidra extension zip (…GhidraMCP.zip).`,
         );
-        const standalone = path.join(
-          layout.downloads,
-          "ghidra-mcp",
-          bridgeAsset.name,
+      }
+      const wheel = files.find((file) =>
+        SERVER_WHEEL_RE.test(path.basename(file)),
+      );
+      if (!wheel) {
+        throw new Error(
+          `GhidraMCP ${asset.tag} contained no ghidra_mcp …-py3-none-any.whl server wheel.`,
         );
-        await ctx.logger.task("Download GhidraMCP bridge", () =>
-          downloadFile(bridgeAsset.url, standalone, {
-            sha256: bridgeAsset.sha256,
-          }),
-        );
-        bridgeSource = standalone;
       }
 
       extensionDest = path.join(
@@ -296,9 +267,8 @@ export const ghidraRecipe: Recipe = {
         path.basename(extensionZip),
       );
       await copyFile(extensionZip, extensionDest);
-      if (path.resolve(bridgeSource) !== path.resolve(bridgePath)) {
-        await copyFile(bridgeSource, bridgePath);
-      }
+      wheelPath = wheel;
+      await fsp.writeFile(wheelMarker, `${wheel}\n`, "utf8");
       await fsp.writeFile(
         serverCompletion,
         `${PLUGIN_REPO}@${asset.tag}\n`,
@@ -306,16 +276,15 @@ export const ghidraRecipe: Recipe = {
       );
     }
 
-    const bridgePackages = await bridgeDependencies(bridgePath);
     const venvPython = await ctx.logger.task(
-      "Prepare isolated Ghidra MCP environment",
+      "Prepare isolated GhidraMCP 2.0 environment",
       () =>
         ensurePythonVenv(ctx, {
           uvPath,
           pythonPath,
           venvDir,
-          packages: bridgePackages,
-          imports: BRIDGE_IMPORTS,
+          packages: [wheelPath],
+          imports: SERVER_IMPORTS,
           env: serverEnv,
         }),
     );
@@ -337,13 +306,12 @@ export const ghidraRecipe: Recipe = {
       servers: {
         ghidra: {
           command: venvPython,
-          args: [bridgePath, "--ghidra-server", SERVER_URL],
+          args: SERVER_ARGS,
           env: serverEnv,
         },
       },
       placedFiles: [
         extensionDest,
-        bridgePath,
         venvPython,
         generatedLauncher,
       ],
@@ -356,9 +324,9 @@ export const ghidraRecipe: Recipe = {
 
   postInstallNotes: [
     "Launch Ghidra with the generated ghidra-managed launcher.",
-    "Install/enable the GhidraMCP extension in File -> Install Extensions, restart Ghidra, then enable Developer -> GhidraMCPPlugin.",
+    "Install the GhidraMCP extension in File -> Install Extensions, restart Ghidra, then enable the GhidraMCP plugin (Ghidra will prompt after restart).",
     "Ghidra must stay open with a program loaded. The plugin listens on http://127.0.0.1:8080/.",
-    "Ghidra and GhidraMCP are version-locked to the managed 11.3.2-compatible release.",
+    "Ghidra and GhidraMCP are version-locked to the managed 12.1.4-compatible release.",
   ],
 
   async verify(ctx: InstallContext): Promise<boolean> {
@@ -371,12 +339,9 @@ export const ghidraRecipe: Recipe = {
       .readdir(path.join(ghidraRoot, "Ghidra", "Extensions"))
       .catch(() => [] as string[]);
     return (
-      extensions.some((name) => /GhidraMCP.*\.zip$/i.test(name)) &&
+      extensions.some((name) => PLACED_EXTENSION_RE.test(name)) &&
       (await exists(
         path.join(layout.tools, "ghidra", ".remcp-complete"),
-      )) &&
-      (await exists(
-        path.join(layout.servers, "ghidra-mcp", "bridge_mcp_ghidra.py"),
       )) &&
       (await exists(
         path.join(layout.servers, "ghidra-mcp", ".remcp-complete"),

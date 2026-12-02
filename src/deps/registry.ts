@@ -18,8 +18,8 @@ import {
 } from "../core/fs-utils.js";
 import { managedEnv, managedLayout } from "../core/layout.js";
 
-const UV_VERSION = "0.12.0";
-const NODE_VERSION = "22.23.2";
+const UV_VERSION = "0.13.12";
+const NODE_VERSION = "22.23.5";
 const PYTHON_VERSION = "3.13";
 const JDK_MARKER_PREFIX = "temurin-jdk-21\n";
 const UV_MARKER = `uv@${UV_VERSION}\n`;

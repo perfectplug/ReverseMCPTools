@@ -10,9 +10,10 @@ import {
   ensureManagedNpmPackage,
   requireDependencyPath,
 } from "../core/managed-packages.js";
+import { GHIDRA_FOLDER } from "./ghidra.js";
 
 const PACKAGE_NAME = "@jshookmcp/jshook";
-const PACKAGE_VERSION = "0.3.4";
+const PACKAGE_VERSION = "0.4.7";
 
 function installDir(ctx: InstallContext): string {
   return path.join(managedLayout(ctx.toolsDir).servers, "jshook");
@@ -44,11 +45,7 @@ function jshookEnvironment(ctx: InstallContext): Record<string, string> {
   const layout = managedLayout(ctx.toolsDir);
   const cacheRoot = path.join(layout.cache, "jshook");
   const tempRoot = path.join(layout.cache, "tmp", "jshook");
-  const ghidraRoot = path.join(
-    layout.tools,
-    "ghidra",
-    "ghidra_11.3.2_PUBLIC",
-  );
+  const ghidraRoot = path.join(layout.tools, "ghidra", GHIDRA_FOLDER);
   const headless = path.join(
     ghidraRoot,
     "support",

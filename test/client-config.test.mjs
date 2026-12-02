@@ -54,7 +54,7 @@ test("different AI clients reuse the same managed commands", async () => {
           "node2212",
           {
             installed: true,
-            version: "22.23.2",
+            version: "22.23.5",
             path: nodePath,
           },
         ],
